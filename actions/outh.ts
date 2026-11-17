@@ -1,6 +1,6 @@
 'use server'
 import { formRegData } from "@/interface/outh_interfaces";
-import { connectDB } from "@/lib/db/mongodb";
+import { connectDB } from "@/lib/config/mongodb";
 import User from "@/lib/db/models/User";
 import Otp from "@/lib/db/models/Otp";
 import argon2 from "argon2";
@@ -9,17 +9,32 @@ import { Types } from "mongoose";
 import { transporter } from "@/lib/mail";
 import { createRefToken, createSession_token } from "@/lib/cookies/cookies";
 import { getClientIp } from "@/lib/client_ip";
+import { normalizeUsername, validateUsername } from "@/lib/Username";
 
 const MAX_ATTEMPTS = 5
 const LOCK_MS = 24 * 60 * 60 * 1000
 const EXPIRY_MS = 5 * 60 * 1000
 
-// Runs after a successful OTP check.
-// Not exported: 'use server' files may only export async functions.
+
+
 async function vemail(userId: Types.ObjectId) {
-  await User.updateOne({ _id: userId }, { $set: { emailVerified: true } })
-  return { ok: true, status: 200 }
+  try {
+    const result = await User.updateOne(
+      { _id: userId },
+      { $set: { emailVerified: true } }
+    );
+
+    if (result.matchedCount === 0) {
+      return { ok: false, status: 404, message: 'User not found' };
+    }
+
+    return { ok: true, status: 200, message: 'Email verified successfully' };
+  } catch (error) {
+    console.error('Error verifying email:', error);
+    return { ok: false, status: 500, message: 'Internal server error' };
+  }
 }
+
 
 const handlers = { vemail } as const
 type Purpose = keyof typeof handlers
@@ -30,6 +45,15 @@ function isPurpose(value: string): value is Purpose {
 
 function normalizeEmail(email: string) {
   return email.trim().toLowerCase()
+}
+
+/** Which unique field a MongoDB duplicate-key error (code 11000) is about. */
+function duplicateField(e: unknown): "email" | "username" | null {
+  const err = e as { code?: number; keyPattern?: Record<string, unknown> } | null
+  if (err?.code !== 11000) return null
+  if (err.keyPattern?.username) return "username"
+  if (err.keyPattern?.email) return "email"
+  return null
 }
 
 function otpEmailHtml(code: string) {
@@ -94,19 +118,51 @@ export async function registerUser(formData: formRegData) {
     await connectDB()
     const { name, password } = formData
     const email = normalizeEmail(formData.email)
+    const username = normalizeUsername(formData.username)
 
-    if (await User.findOne({ email })) {
-      return { ok: false, status: 409, error: "Email already in use" }
+    const problem = validateUsername(username)
+    if (problem) {
+      return { ok: false, status: 400, error: problem, field: "username" }
+    }
+
+    // One query for both, so we can say which one is taken
+    const clash = await User.findOne({ $or: [{ email }, { username }] }, { email: 1, username: 1 })
+    if (clash) {
+      return clash.email === email
+        ? { ok: false, status: 409, error: "Email already in use", field: "email" }
+        : { ok: false, status: 409, error: "Username is already taken", field: "username" }
     }
 
     const key = await argon2.hash(password, { type: argon2.argon2id })
     const userid = crypto.randomUUID() // public identifier, separate from _id
 
-    await User.create({ userid, name, email, key, emailVerified: false })
+    await User.create({ userid, name, username, email, key, emailVerified: false })
     return { ok: true, status: 201 }
   } catch (e) {
+    // Two people can pass the check above at the same moment; the unique index decides who wins.
+    const dup = duplicateField(e)
+    if (dup === "username") return { ok: false, status: 409, error: "Username is already taken", field: "username" }
+    if (dup === "email") return { ok: false, status: 409, error: "Email already in use", field: "email" }
     console.error("registerUser error:", e)
     return { ok: false, status: 500, error: "Registration failed" }
+  }
+}
+
+/** Live "is this username free?" check for the register form. */
+export async function checkUsername(raw: string) {
+  const username = normalizeUsername(raw)
+  const problem = validateUsername(username)
+  if (problem) return { ok: false, available: false, message: problem }
+  try {
+    await connectDB()
+    // TODO: rate-limit per IP so this can't be used to list every username
+    const taken = await User.exists({ username })
+    return taken
+      ? { ok: true, available: false, message: "Username is already taken" }
+      : { ok: true, available: true, message: "Username is available" }
+  } catch (e) {
+    console.error("checkUsername error:", e)
+    return { ok: false, available: false, message: "Couldn't check right now" }
   }
 }
 
@@ -224,20 +280,26 @@ export async function verifyOtp(email: string, code: string, purpose: string) {
   }
 }
 
-export async function login(email: string, password: string) {
+/** `identifier` is an email address or a username. Usernames can't contain "@", so the two never clash. */
+export async function login(identifier: string, password: string) {
   try {
     await connectDB()
 
-    const user = await User.findOne({ email: normalizeEmail(email) }, { key: 1, _id: 1, emailVerified: 1 })
+    const id = identifier.trim().toLowerCase()
+    const isEmail = id.includes("@") && !id.startsWith("@")
+    const query = isEmail ? { email: id } : { username: normalizeUsername(id) }
+
+    const user = await User.findOne(query, { key: 1, _id: 1, emailVerified: 1, email: 1 })
     const valid = user ? await argon2.verify(user.key, password) : false
 
-    // Same response for unknown email and wrong password
+    // Same response for unknown account and wrong password
     if (!user || !valid) {
-      return { ok: false, status: 401, err: "invalid email or password" }
+      return { ok: false, status: 401, err: "invalid email/username or password" }
     }
 
     if (!user.emailVerified) {
-      return { ok: false, status: 403, err: "email not verified" }
+      // Password was correct, so it is safe to hand back the email: the form needs it to send the code
+      return { ok: false, status: 403, err: "email not verified", email: user.email as string }
     }
 
     // TODO: add rate limiting per account and per IP here
