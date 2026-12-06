@@ -1,4 +1,4 @@
-// app/test/new/page.jsx  → http://localhost:3000/test/new?mode=tutor&console=panel
+// Test creation page. Query parameters select the mode and editor panel.
 import Question from "./components/question_maker";
 
 const ComponentName = () => {

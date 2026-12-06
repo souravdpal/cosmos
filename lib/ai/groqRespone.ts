@@ -1,11 +1,11 @@
 // app/actions.ts
 'use server';
 
-import { groq } from '@/lib/config/groq';
+import { groqChatCompletion } from '@/lib/config/groq';
 
 export async function askGroqWithSystem(systemPrompt: string, userPrompt: string) {
   try {
-    const chatCompletion = await groq.chat.completions.create({
+    const chatCompletion = await groqChatCompletion({
       messages: [
         {
           role: 'system',

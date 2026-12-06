@@ -13,6 +13,7 @@ export interface TestPayload {
   console: ConsoleType;
   source: "manual" | "json";
   test: TestData;
+  courseId?: string | null;
 }
 
 /** POST /api/tests?isAi=true */
@@ -21,10 +22,12 @@ export interface AiPayload {
   console: ConsoleType;
   source: "ai_prompt";
   prompt: string;
+examLevel: string | null;
   imageSubmission: { enabled: boolean };
   access: Access;
   /** ISO 8601 UTC string, or null = never expires. */
   expiresAt: string | null;
+  courseId?: string | null;
 }
 
 /** POST /api/ai/enhance -> { text } */

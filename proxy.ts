@@ -5,7 +5,7 @@ import { connectDB } from "@/lib/config/mongodb"
 import cookiesdb from "@/lib/db/models/cookiesdb"
 
 const LOGIN_PATH = "/outh/u/login"
-const SESSION_MS = 15 * 60 * 1000 // match createSession_token
+const SESSION_MS = 15 * 60 * 1000 // short-lived access session; refresh token lasts 30 days
 
 const BYPASS_PATTERNS = [
   /^\/outh\/u\/email\/verify$/,
@@ -92,7 +92,9 @@ export async function proxy(request: NextRequest) {
   if (isPublic) return NextResponse.next()
 
   // Both tokens invalid: only now clear cookies and send to login
-  const response = NextResponse.redirect(new URL(LOGIN_PATH, request.url))
+  const loginUrl = new URL(LOGIN_PATH, request.url)
+  loginUrl.searchParams.set("returnTo", `${request.nextUrl.pathname}${request.nextUrl.search}`)
+  const response = NextResponse.redirect(loginUrl)
   response.cookies.delete("__sessionToken")
   response.cookies.delete("__refToken")
   return response

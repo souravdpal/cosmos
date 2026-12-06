@@ -1,5 +1,6 @@
 "use client";
 import { Suspense, useEffect, useState, type CSSProperties, type ReactNode } from "react";
+import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import ManualBuilder from "./MnaulBuilder";
 import JsonImport from "./JsonImport";
@@ -16,37 +17,24 @@ import {
   type TestData,
 } from "@/interface/test_interface";
 import { errMsg, sendAiPrompt, sendTest, type ApiResult } from "./Api";
-import { s, ThemeStyles, type ThemePref } from "./Ui";
+import { s, ThemeStyles } from "./Ui";
 
 import {
   AlertCircle,
   Braces,
   CheckCircle2,
   ChevronDown,
-  Moon,
   PenLine,
   Settings2,
   Sparkles,
-  Sun,
-  SunMoon,
   X,
 } from "lucide-react";
-
-const THEME_ICON: Record<ThemePref, ReactNode> = {
-  system: <SunMoon size={18} />,
-  light: <Sun size={18} />,
-  dark: <Moon size={18} />,
-};
-const THEME_LABEL: Record<ThemePref, string> = {
-  system: "Theme: system",
-  light: "Theme: light",
-  dark: "Theme: dark",
-};
 
 type Tab = "manual" | "json" | "ai";
 interface Status {
   type: "ok" | "error";
   messages: string[];
+  createdTestId?: string;
 }
 
 // console -> which creation methods exist.
@@ -104,6 +92,7 @@ function QuestionMaker() {
     mode === "ai" && tabs.includes("ai") ? "ai" : tabs[0],
   );
   const [imageEnabled, setImageEnabled] = useState(false);
+  const [examLevel, setExamLevel] = useState("");
   const [busy, setBusy] = useState(false);
   const [access, setAccess] = useState<Access>({
     restricted: false,
@@ -112,31 +101,6 @@ function QuestionMaker() {
   // Local "YYYY-MM-DDTHH:mm" from the datetime-local input. "" = never expires.
   const [expiry, setExpiry] = useState("");
   const [status, setStatus] = useState<Status | null>(null);
-
-  // Starts as "system" so server and client render the same HTML; saved choice is applied after mount.
-  const [themePref, setThemePref] = useState<ThemePref>("system");
-  useEffect(() => {
-    try {
-      const v = localStorage.getItem("qm-theme");
-      if (v === "light" || v === "dark" || v === "system") setThemePref(v);
-    } catch {
-      /* storage unavailable */
-    }
-  }, []);
-  const cycleTheme = () => {
-    const next: ThemePref =
-      themePref === "system"
-        ? "light"
-        : themePref === "light"
-          ? "dark"
-          : "system";
-    setThemePref(next);
-    try {
-      localStorage.setItem("qm-theme", next);
-    } catch {
-      /* ignore */
-    }
-  };
 
   // Success messages fade away on their own; errors stay until dismissed.
   useEffect(() => {
@@ -150,9 +114,11 @@ function QuestionMaker() {
     setStatus(null);
     try {
       const res = await fn();
+      const createdTestId = typeof res?.id === "string" ? res.id : undefined;
       setStatus({
         type: "ok",
         messages: [res?.message || "Sent successfully."],
+        createdTestId,
       });
     } catch (e) {
       setStatus({ type: "error", messages: [errMsg(e)] });
@@ -167,6 +133,7 @@ function QuestionMaker() {
     //  - access panel set to "specific students" -> overrides `access`
     //  - expiry panel filled in -> overrides `expiresAt`
     const overrides: Record<string, unknown> = {};
+    if (examLevel.trim()) overrides.examLevel = examLevel.trim();
     if (access.restricted) overrides.access = access;
     if (expiry) overrides.expiresAt = expiry;
 
@@ -178,9 +145,7 @@ function QuestionMaker() {
 
     const { ok, errors, data } = validateTest(merged);
     if (!ok || !data) return setStatus({ type: "error", messages: errors });
-    return run(() =>
-      sendTest({ mode, console: consoleType, source, test: data }),
-    );
+    return run(() => sendTest({ mode, console: consoleType, source, test: data, courseId: params.get("courseId") }));
   };
 
   const submitJson = (clean: TestData) =>
@@ -206,8 +171,10 @@ function QuestionMaker() {
         console: consoleType,
         source: "ai_prompt",
         ...payload,
+        examLevel: examLevel.trim() || null,
         access: cleanAccess,
         expiresAt: exp.value,
+        courseId: params.get("courseId"),
       }),
     );
   };
@@ -215,12 +182,15 @@ function QuestionMaker() {
   // Keep builder state alive when switching tabs.
   const show = (t: Tab) => ({ display: tab === t ? "block" : "none" });
   useEffect(() => {
-    window.history.pushState({}, "", "/test/new");
+    const url = new URL(window.location.href);
+    url.searchParams.delete("mode");
+    url.searchParams.delete("console");
+    window.history.replaceState({}, "", `${url.pathname}${url.search}${url.hash}`);
   }, []);
 
   // Short summary shown on the collapsed settings header.
   const summary = [
-    access.restricted ? `${access.usernames.length} student(s)` : "Anyone with link",
+    access.restricted ? `${access.usernames.length} student(s) · ${(access.groupIds ?? []).length} group(s)` : "Anyone with link",
     expiry ? "Expires" : "No expiry",
     imageEnabled ? "Image required" : null,
   ].filter(Boolean) as string[];
@@ -228,7 +198,7 @@ function QuestionMaker() {
   return (
     <div
       className="qm-root"
-      data-theme={themePref}
+      data-theme="system"
       style={
         {
           "--qm-accent": theme.accent,
@@ -269,15 +239,6 @@ function QuestionMaker() {
               </div>
             </div>
           </div>
-          <button
-            type="button"
-            onClick={cycleTheme}
-            style={{ ...s.btn(theme.accent, "outline"), width: 40, height: 40, padding: 0 }}
-            title={THEME_LABEL[themePref]}
-            aria-label={THEME_LABEL[themePref]}
-          >
-            {THEME_ICON[themePref]}
-          </button>
         </div>
 
         {/* Test settings (collapsible) */}
@@ -321,6 +282,17 @@ function QuestionMaker() {
                 Students must upload an image with their answers.
               </span>
             </span>
+          </label>
+
+          <label style={{ ...s.label, marginTop: 16 }}>
+            Exam level or curriculum (optional)
+            <input
+              style={{ ...s.input, marginTop: 6 }}
+              value={examLevel}
+              maxLength={80}
+              onChange={(event) => setExamLevel(event.target.value)}
+              placeholder="e.g. Grade 10, GCSE, introductory college"
+            />
           </label>
 
           <AccessPanel accent={theme.accent} value={access} onChange={setAccess} />
@@ -437,6 +409,13 @@ function QuestionMaker() {
               {status.messages.map((msg, i) => (
                 <li key={i}>{msg}</li>
               ))}
+              {status.type === "ok" && status.createdTestId && (
+                <li style={{ display: "flex", flexWrap: "wrap", gap: 12, marginTop: 8 }}>
+                  <a href={`/test/${encodeURIComponent(status.createdTestId)}`} style={{ color: "inherit", fontWeight: 700 }}>Open shareable test link</a>
+                  <Link href="/group" style={{ color: "inherit", fontWeight: 700 }}>Share to a study group</Link>
+                  <button type="button" onClick={() => void navigator.clipboard.writeText(`${window.location.origin}/test/${status.createdTestId}`)} style={{ border: 0, background: "transparent", color: "inherit", cursor: "pointer", textDecoration: "underline" }}>Copy link</button>
+                </li>
+              )}
             </ul>
             <button
               type="button"

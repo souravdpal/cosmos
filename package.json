@@ -1,21 +1,27 @@
 {
-  "name": "testmade",
+  "name": "cosmos",
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "next dev",
-    "build": "next build",
-    "start": "next start",
+    "predev": "npm run db:generate",
+    "dev": "tsx server.ts",
+    "build": "npm run db:generate && next build",
+    "start": "tsx server.ts",
     "lint": "eslint",
+    "db:generate": "prisma generate --schema prisma/test.prisma",
+    "db:push": "prisma db push --schema prisma/test.prisma",
     "postinstall": "prisma skills sync || exit 0"
   },
   "dependencies": {
+    "@neon/config": "^1.14.17",
+    "@neon/env": "^2.1.20",
     "@prisma/adapter-pg": "^7.10.1",
     "@prisma/client": "^7.10.1",
     "@tailwindcss/postcss": "^4.3.4",
     "argon2": "^0.45.2",
     "dotenv": "^18.0.10",
     "groq-sdk": "^1.6.0",
+    "katex": "^0.19.1",
     "lucide-react": "^1.70.0",
     "mongoose": "^9.12.0",
     "next": "16.4.5",
@@ -23,6 +29,8 @@
     "postcss": "^8.5.32",
     "react": "19.3.0",
     "react-dom": "19.3.0",
+    "socket.io": "^4.8.4",
+    "socket.io-client": "^4.8.4",
     "uuid": "^14.0.3"
   },
   "devDependencies": {
@@ -36,6 +44,7 @@
     "eslint-config-next": "^15.5.29",
     "prisma": "^7.10.1",
     "tailwindcss": "^4.3.4",
+    "tsx": "^4.23.15",
     "typescript": "^5"
   },
   "allowScripts": {

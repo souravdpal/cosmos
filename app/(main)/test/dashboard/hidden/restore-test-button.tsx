@@ -1,0 +1,4 @@
+"use client";
+import { useRouter } from "next/navigation";
+import { useState } from "react";
+export default function RestoreTestButton({testId}:{testId:string}) { const router=useRouter();const [busy,setBusy]=useState(false);const [error,setError]=useState("");const restore=async()=>{setBusy(true);setError("");try{const response=await fetch(`/api/student-dashboard/tests/${encodeURIComponent(testId)}/hide`,{method:"DELETE"});const body=await response.json();if(!response.ok)throw new Error(body.message??"Could not restore test.");router.refresh();}catch(e){setError(e instanceof Error?e.message:"Could not restore test.");setBusy(false);}};return <span><button disabled={busy} onClick={()=>void restore()} className="rounded-lg bg-indigo-600 px-3 py-2 text-sm font-semibold text-white disabled:opacity-50">{busy?"Restoring…":"Restore"}</button>{error&&<span className="ml-2 text-xs text-rose-600">{error}</span>}</span>; }

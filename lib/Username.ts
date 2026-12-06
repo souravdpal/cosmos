@@ -14,10 +14,12 @@ const RESERVED = new Set([
 ]);
 
 /** Trim, drop a leading "@", lowercase. Always run this before validating, comparing or saving. */
-export const normalizeUsername = (v: string): string => (v ?? "").trim().replace(/^@/, "").toLowerCase();
+export const normalizeUsername = (v: string): string =>
+  (typeof v === "string" ? v : "").trim().replace(/^@/, "").toLowerCase();
 
 /** Returns an error message, or null when the (already normalized) username is acceptable. */
 export function validateUsername(u: string): string | null {
+  if (typeof u !== "string") return "Username is required";
   if (u.length < USERNAME_MIN || u.length > USERNAME_MAX) return `Username must be ${USERNAME_MIN}–${USERNAME_MAX} characters`;
   if (!USERNAME_RE.test(u)) return "Use only letters, numbers, dot, underscore or dash";
   if (/^[._-]|[._-]$/.test(u)) return "Can't start or end with . _ or -";

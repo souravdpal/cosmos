@@ -1,5 +1,5 @@
 'use server'
-import { formRegData } from "@/interface/outh_interfaces";
+import type { formRegData } from "@/interface/outh_interfaces";
 import { connectDB } from "@/lib/config/mongodb";
 import User from "@/lib/db/models/User";
 import Otp from "@/lib/db/models/Otp";
@@ -98,7 +98,7 @@ function otpEmailHtml(code: string) {
           <tr>
             <td style="padding: 20px 40px; background-color: #fafafa; text-align: center; border-top: 1px solid #f0f0f0;">
               <p style="margin: 0; font-size: 12px; color: #9ca3af;">
-                &copy; ${new Date().getFullYear()} TestCart Inc. All rights reserved.
+                &copy; ${new Date().getFullYear()} Cosmos. All rights reserved.
               </p>
             </td>
           </tr>
@@ -111,14 +111,22 @@ function otpEmailHtml(code: string) {
 }
 
 export async function registerUser(formData: formRegData) {
-  if (!formData) {
+  if (!formData || typeof formData !== "object") {
     return { ok: false, status: 400, error: "Invalid data" }
   }
   try {
     await connectDB()
-    const { name, password } = formData
-    const email = normalizeEmail(formData.email)
-    const username = normalizeUsername(formData.username)
+    const name = typeof formData.name === "string" ? formData.name.trim() : ""
+    const password = typeof formData.password === "string" ? formData.password : ""
+    const email = normalizeEmail(typeof formData.email === "string" ? formData.email : "")
+    const username = normalizeUsername(typeof formData.username === "string" ? formData.username : "")
+
+    if (!name || !password || !email) {
+      return { ok: false, status: 400, error: "Name, email, and password are required" }
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      return { ok: false, status: 400, error: "Enter a valid email address", field: "email" }
+    }
 
     const problem = validateUsername(username)
     if (problem) {
@@ -150,6 +158,9 @@ export async function registerUser(formData: formRegData) {
 
 /** Live "is this username free?" check for the register form. */
 export async function checkUsername(raw: string) {
+  if (typeof raw !== "string") {
+    return { ok: false, available: false, message: "Enter a valid username" }
+  }
   const username = normalizeUsername(raw)
   const problem = validateUsername(username)
   if (problem) return { ok: false, available: false, message: problem }
@@ -198,9 +209,9 @@ export async function sendOtp(email: string, purpose: string) {
     )
 
     await transporter.sendMail({
-      from: `"TestCart" <${process.env.EMAIL_USER}>`,
+      from: `"Cosmos" <${process.env.EMAIL_USER}>`,
       to: normalizeEmail(email),
-      subject: `${code} is your TestCart verification code`,
+      subject: `${code} is your Cosmos verification code`,
       html: otpEmailHtml(code),
     })
 
@@ -282,6 +293,9 @@ export async function verifyOtp(email: string, code: string, purpose: string) {
 
 /** `identifier` is an email address or a username. Usernames can't contain "@", so the two never clash. */
 export async function login(identifier: string, password: string) {
+  if (typeof identifier !== "string" || typeof password !== "string" || !identifier.trim() || !password) {
+    return { ok: false, status: 400, err: "Email/username and password are required" }
+  }
   try {
     await connectDB()
 
@@ -289,7 +303,13 @@ export async function login(identifier: string, password: string) {
     const isEmail = id.includes("@") && !id.startsWith("@")
     const query = isEmail ? { email: id } : { username: normalizeUsername(id) }
 
-    const user = await User.findOne(query, { key: 1, _id: 1, emailVerified: 1, email: 1 })
+    const user = await User.findOne(query, {
+      key: 1,
+      _id: 1,
+      emailVerified: 1,
+      isVerfied: 1,
+      email: 1,
+    })
     const valid = user ? await argon2.verify(user.key, password) : false
 
     // Same response for unknown account and wrong password
@@ -297,7 +317,7 @@ export async function login(identifier: string, password: string) {
       return { ok: false, status: 401, err: "invalid email/username or password" }
     }
 
-    if (!user.emailVerified) {
+    if (user.emailVerified !== true && user.isVerfied !== true) {
       // Password was correct, so it is safe to hand back the email: the form needs it to send the code
       return { ok: false, status: 403, err: "email not verified", email: user.email as string }
     }

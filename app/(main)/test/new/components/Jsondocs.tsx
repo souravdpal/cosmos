@@ -57,6 +57,7 @@ const TYPE_EXAMPLES: Record<QuestionType, string> = {
 const FULL_EXAMPLE = `{
   "title": "Biology Quiz – Chapter 3",
   "description": "Cells and organelles",
+  "examLevel": "Grade 10",
   "durationMinutes": 30,
   "expiresAt": null,
   "imageSubmission": { "enabled": false },
@@ -70,7 +71,8 @@ ${[TYPE_EXAMPLES.mcq_single, TYPE_EXAMPLES.mcq_multiple, TYPE_EXAMPLES.true_fals
 
 const ACCESS_EXAMPLE = `"access": {
   "restricted": true,
-  "usernames": ["aisha_k", "ravi.s", "tom-w"]
+  "usernames": ["aisha_k", "ravi.s", "tom-w"],
+  "groupIds": ["a1b2c3d4e5f6789012345678"]
 }`;
 
 const EXPIRY_EXAMPLE = `"expiresAt": "2026-12-31T23:59:00Z"   // UTC
@@ -98,6 +100,7 @@ Allowed "type" values: ${QUESTION_TYPES.join(", ")}.
 - long_answer: optional rubric
 Every question also has: text, optional points, optional explanation.
 Test-level "expiresAt" is optional: an ISO 8601 date-time in the future, or null for no expiry.
+Optionally include "examLevel" (for example, Grade 10 or GCSE); it is used as context for provisional long-answer estimates.
 
 Example:
 ${FULL_EXAMPLE}
@@ -283,7 +286,7 @@ export default function JsonDocs({ accent, onInsert }: JsonDocsProps) {
               ["durationMinutes", "number", "no", "1 to 1440. Leave out for no time limit."],
               ["expiresAt", "string (ISO date-time) | null", "no", "Must be in the future. Leave out or null for no expiry."],
               ["imageSubmission", "{ enabled: boolean }", "no", "Default off. See Students, expiry & images."],
-              ["access", "{ restricted, usernames }", "no", "Default: anyone with the link."],
+              ["access", "{ restricted, usernames, groupIds? }", "no", "Default: anyone with the link. Select study groups in the builder to share with a class."],
               ["questions", "array", "yes", "1 to 200 questions."],
             ]}
           />

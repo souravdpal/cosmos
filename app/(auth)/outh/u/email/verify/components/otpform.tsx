@@ -3,6 +3,7 @@
 import { Suspense, useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { sendOtp, verifyOtp } from "@/actions/outh";
+import { safeReturnTo } from "@/lib/auth/return-to";
 
 const LENGTH = 4; // must match backend code length
 const COOLDOWN = 60;
@@ -12,7 +13,9 @@ type ActionRes = { ok: boolean; status?: number; err?: string; message?: string 
 
 function OtpForm() {
   const router = useRouter();
-  const email = useSearchParams().get("m") ?? "";
+  const searchParams = useSearchParams();
+  const email = searchParams.get("m") ?? "";
+  const returnTo = safeReturnTo(searchParams.get("returnTo"), typeof window === "undefined" ? "" : window.location.origin);
 
   const [digits, setDigits] = useState<string[]>(Array(LENGTH).fill(""));
   const [error, setError] = useState("");
@@ -92,7 +95,7 @@ function OtpForm() {
 
       if (res.ok) {
         setVerified(true);
-        setTimeout(() => router.push("/"), 1200);
+        setTimeout(() => router.replace(returnTo), 1200);
         return;
       }
 
@@ -134,7 +137,7 @@ function OtpForm() {
           ✓
         </div>
         <h1 className="text-xl font-semibold">Email verified</h1>
-        <p className="mt-1 text-sm text-neutral-400">Redirecting you…</p>
+        <p className="mt-1 text-sm text-neutral-600 dark:text-neutral-400">Redirecting you…</p>
       </div>
     );
   }
@@ -142,10 +145,10 @@ function OtpForm() {
   return (
     <>
       <h1 className="text-center text-2xl font-semibold">Verify your email</h1>
-      <p className="mt-2 text-center text-sm text-neutral-400">
+      <p className="mt-2 text-center text-sm text-neutral-600 dark:text-neutral-400">
         We sent a {LENGTH}-digit code to
         <br />
-        <span className="text-neutral-200">{email || "your email"}</span>
+        <span className="text-neutral-800 dark:text-neutral-200">{email || "your email"}</span>
       </p>
 
       <div className="mt-6 flex justify-center gap-2">
@@ -164,13 +167,13 @@ function OtpForm() {
             maxLength={1}
             autoFocus={i === 0}
             disabled={locked}
-            className="h-12 w-11 rounded-lg border border-neutral-700 bg-neutral-900 text-center text-xl font-semibold outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-500/30 disabled:opacity-50"
+            className="h-12 w-11 rounded-lg border border-neutral-300 bg-white text-center text-xl font-semibold text-neutral-900 outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-500/30 disabled:opacity-50 dark:border-neutral-700 dark:bg-neutral-900 dark:text-white"
           />
         ))}
       </div>
 
-      {error && <p className="mt-3 text-center text-sm text-red-400">{error}</p>}
-      {!error && info && <p className="mt-3 text-center text-sm text-green-400">{info}</p>}
+      {error && <p className="mt-3 text-center text-sm text-red-600 dark:text-red-400">{error}</p>}
+      {!error && info && <p className="mt-3 text-center text-sm text-green-600 dark:text-green-400">{info}</p>}
 
       <button
         onClick={handleVerify}
@@ -180,12 +183,12 @@ function OtpForm() {
         {loading ? "Verifying…" : locked ? "Locked" : "Verify"}
       </button>
 
-      <p className="mt-4 text-center text-sm text-neutral-400">
+      <p className="mt-4 text-center text-sm text-neutral-600 dark:text-neutral-400">
         Didn&apos;t get it?{" "}
         <button
           onClick={handleResend}
           disabled={cooldown > 0 || locked}
-          className="text-blue-400 hover:underline disabled:cursor-not-allowed disabled:text-neutral-500 disabled:no-underline"
+          className="text-blue-600 hover:underline disabled:cursor-not-allowed disabled:text-neutral-500 disabled:no-underline dark:text-blue-400"
         >
           {cooldown > 0 ? `Resend in ${cooldown}s` : "Resend code"}
         </button>
@@ -196,9 +199,9 @@ function OtpForm() {
 
 export default function Page() {
   return (
-    <main className="flex min-h-screen items-center justify-center bg-neutral-950 px-4 text-white">
-      <div className="w-full max-w-sm rounded-2xl border border-neutral-800 bg-neutral-900/60 p-8">
-        <Suspense fallback={<p className="text-center text-neutral-400">Loading…</p>}>
+    <main className="flex min-h-screen items-center justify-center bg-neutral-50 px-4 text-neutral-900 dark:bg-neutral-950 dark:text-white">
+      <div className="w-full max-w-sm rounded-2xl border border-neutral-200 bg-white p-8 dark:border-neutral-800 dark:bg-neutral-900/60">
+        <Suspense fallback={<p className="text-center text-neutral-600 dark:text-neutral-400">Loading…</p>}>
           <OtpForm />
         </Suspense>
       </div>

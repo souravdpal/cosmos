@@ -25,11 +25,10 @@ const DARK_VARS = `
   --qm-shadow:0 1px 2px rgba(0,0,0,.4);
   --qm-pop-shadow:0 8px 30px rgba(0,0,0,.55);`;
 
-// "system" follows the OS setting, or an `html.dark` class if your site uses one.
+// "system" follows the site's resolved theme class.
 export const THEME_CSS = `
 .qm-root{${LIGHT_VARS}}
 .qm-root[data-theme="dark"]{${DARK_VARS}}
-@media (prefers-color-scheme: dark){.qm-root[data-theme="system"]{${DARK_VARS}}}
 html.dark .qm-root[data-theme="system"]{${DARK_VARS}}
 
 .qm-root *{box-sizing:border-box}

@@ -1,10 +1,10 @@
 export default function Loading() {
   return (
-    <div className="relative flex min-h-screen items-center justify-center overflow-hidden bg-gradient-to-br from-purple-600 via-pink-500 to-orange-400">
+    <div className="relative flex min-h-screen items-center justify-center overflow-hidden bg-gradient-to-br from-purple-600 via-pink-500 to-orange-400 dark:from-slate-950 dark:via-indigo-950 dark:to-slate-900">
       {/* soft background glow */}
       <div className="absolute h-96 w-96 animate-pulse rounded-full bg-white/10 blur-3xl" />
 
-      <div className="relative flex w-72 flex-col items-center gap-6 rounded-3xl border border-white/25 bg-white/15 p-10 text-white shadow-2xl backdrop-blur-md">
+      <div className="relative flex w-72 flex-col items-center gap-6 rounded-3xl border border-white/25 bg-white/15 p-10 text-white shadow-2xl backdrop-blur-md dark:border-white/10 dark:bg-slate-950/40">
         {/* spinner with glow */}
         <div className="relative flex h-20 w-20 items-center justify-center">
           <div className="absolute inset-0 animate-spin rounded-full border-4 border-transparent border-t-white border-r-white/60" />
