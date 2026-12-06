@@ -25,7 +25,7 @@ export default function MainNavigation() {
       </nav>
     </header>
     <nav aria-label="Mobile navigation" className="fixed inset-x-0 bottom-0 z-40 border-t border-slate-200 bg-white/95 px-1 pb-[env(safe-area-inset-bottom)] pt-1 backdrop-blur-xl dark:border-slate-800 dark:bg-slate-950/95 md:hidden">
-      <div className="mx-auto grid max-w-lg grid-cols-7">{links.map(({href,label,icon:Icon})=><Link key={href} href={href} aria-current={pathname===href?"page":undefined} className={`flex min-h-14 flex-col items-center justify-center gap-1 rounded-lg text-[9px] font-semibold ${pathname===href?"text-indigo-700 dark:text-indigo-300":"text-slate-500 dark:text-slate-400"}`}><Icon size={17}/>{label}</Link>)}</div>
+      <div className="mx-auto grid max-w-lg grid-cols-7">{links.map(({href,label,icon:Icon})=><Link key={href} href={href} aria-current={pathname===href?"page":undefined} className={`flex min-h-14 min-w-0 touch-manipulation flex-col items-center justify-center gap-1 rounded-lg text-[9px] font-semibold ${pathname===href?"text-indigo-700 dark:text-indigo-300":"text-slate-500 dark:text-slate-400"}`}><Icon size={18}/><span className="max-w-full truncate px-0.5">{label}</span></Link>)}</div>
     </nav>
   </>;
 }

@@ -11,18 +11,33 @@ type Message = { id: string; text: string; testId: string | null; imageUrl: stri
 type SharedTest = { id: string; name: string; examLevel: string | null; href: string };
 export default function GroupSpace({ params }: { params: Promise<{ groupId: string }> }) {
   const [groupId, setGroupId] = useState(""); const [group, setGroup] = useState<GroupData | null>(null); const [messages, setMessages] = useState<Message[]>([]); const [tests, setTests] = useState<SharedTest[]>([]);
-  const [description, setDescription] = useState(""); const [draft, setDraft] = useState(""); const [imageFile, setImageFile] = useState<File|null>(null); const [error, setError] = useState(""); const [busy, setBusy] = useState(false); const [copied, setCopied] = useState(false);
+  const [description, setDescription] = useState(""); const [draft, setDraft] = useState(""); const [imageFile, setImageFile] = useState<File|null>(null); const [error, setError] = useState(""); const [busy, setBusy] = useState(false); const [copied, setCopied] = useState(false); const [socketConnected, setSocketConnected] = useState(false);
   useEffect(() => { void params.then((value) => setGroupId(value.groupId)); }, [params]);
   const load = useCallback(async () => { if (!groupId) return; const response = await fetch(`/api/groups/${encodeURIComponent(groupId)}`); const body = await response.json(); if (!response.ok) throw new Error(body.message ?? "Could not open group."); setGroup(body.group); setDescription(body.group.description); setMessages(body.messages); setTests(body.sharedTests); }, [groupId]);
   useEffect(() => { void load().catch((e) => setError(e.message)); }, [load]);
   useEffect(() => {
     if (!groupId) return;
-    const socket = io({ withCredentials: true });
-    socket.on("connect", () => socket.emit("group:join", groupId, (joined: boolean) => { if (!joined) setError("You no longer have access to this group."); }));
-    socket.on("connect_error", () => setError("Live chat is reconnecting. You can still send messages."));
-    socket.on("group:new", (message: Message) => setMessages((current) => current.some((item) => item.id === message.id) ? current : [...current, message].slice(-100)));
-    return () => { socket.disconnect(); };
+    let active = true;
+    let socket: ReturnType<typeof io> | null = null;
+    void fetch("/api/realtime/status", { cache: "no-store" }).then((response) => response.json()).then((status: { socket?: boolean }) => {
+      if (!active || !status.socket) return;
+      socket = io({ withCredentials: true });
+      socket.on("connect", () => { setSocketConnected(true); socket?.emit("group:join", groupId, (joined: boolean) => { if (!joined) setError("You no longer have access to this group."); }); });
+      socket.on("disconnect", () => setSocketConnected(false));
+      socket.on("connect_error", () => { setSocketConnected(false); socket?.disconnect(); });
+      socket.on("group:new", (message: Message) => setMessages((current) => current.some((item) => item.id === message.id) ? current : [...current, message].slice(-100)));
+    }).catch(() => setSocketConnected(false));
+    return () => { active = false; setSocketConnected(false); socket?.disconnect(); };
   }, [groupId]);
+  useEffect(() => {
+    if (!groupId || socketConnected) return;
+    const refresh = async () => {
+      try { const response = await fetch(`/api/groups/${encodeURIComponent(groupId)}`, { cache: "no-store" }); if (response.ok) { const body = await response.json(); setMessages(body.messages); } }
+      catch { /* Keep the current messages visible while offline; retry on the next interval. */ }
+    };
+    const timer = window.setInterval(() => void refresh(), 2500);
+    return () => window.clearInterval(timer);
+  }, [groupId, socketConnected]);
   const send = async (event: FormEvent) => { event.preventDefault(); if ((!draft.trim()&&!imageFile) || busy) return; setBusy(true); setError(""); try { const form = new FormData(); form.set("text", draft); if(imageFile)form.set("image",imageFile); const response = await fetch(`/api/groups/${groupId}/messages`, { method: "POST", body: form }); const body = await response.json(); if (!response.ok) throw new Error(body.message ?? "Could not send message."); setMessages((current) => current.some((item) => item.id === body.message.id) ? current : [...current, body.message].slice(-100)); setDraft(""); setImageFile(null); if (body.message.testId) await load(); } catch (e) { setError(e instanceof Error ? e.message : "Could not send message."); } finally { setBusy(false); } };
   const saveDescription = async (event: FormEvent) => { event.preventDefault(); const response = await fetch(`/api/groups/${groupId}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ description }) }); const body = await response.json(); if (!response.ok) setError(body.message ?? "Could not save description."); else await load(); };
   const copyInvite = async () => { if (!group) return; try { await navigator.clipboard.writeText(`${location.origin}/group?invite=${group.inviteCode}`); setCopied(true); setTimeout(()=>setCopied(false),1500); } catch { setError("Could not copy this invite link."); } };

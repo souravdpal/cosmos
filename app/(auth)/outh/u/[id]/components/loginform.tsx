@@ -2,7 +2,7 @@
 
 import React, { useState } from "react";
 import { useRouter } from "next/navigation";
-import { login, sendOtp } from "@/actions/outh";
+import { login } from "@/actions/outh";
 import { safeReturnTo } from "@/lib/auth/return-to";
 
 export default function LoginForm({ onSwitchToRegister }: { onSwitchToRegister: () => void }) {
@@ -33,11 +33,6 @@ export default function LoginForm({ onSwitchToRegister }: { onSwitchToRegister: 
       if (res.status === 403) {
         if (!res.email) {
           setError("Your email isn't verified, but we couldn't send a code. Please try again.");
-          return;
-        }
-        const otp = await sendOtp(res.email, "vemail");
-        if (!otp.ok) {
-          setError(otp.message ?? "Could not send code");
           return;
         }
         router.push(`/outh/u/email/verify?m=${encodeURIComponent(res.email)}&returnTo=${encodeURIComponent(returnTo)}`);

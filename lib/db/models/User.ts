@@ -37,6 +37,10 @@ const UserSchema = new Schema(
             maxlength: 180,
             default: "",
         },
+        profileImageUrl: {
+            type: String,
+            default: "",
+        },
         discoverable: {
             type: Boolean,
             default: false,
@@ -72,5 +76,6 @@ if (!UserModel.schema.path("bio")) {
     })
 }
 if (!UserModel.schema.path("hiddenTestIds")) UserModel.schema.add({ hiddenTestIds: { type: [String], default: [] } });
+if (!UserModel.schema.path("profileImageUrl")) UserModel.schema.add({ profileImageUrl: { type: String, default: "" } });
 
 export default UserModel

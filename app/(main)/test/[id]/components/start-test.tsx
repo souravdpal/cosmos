@@ -39,6 +39,15 @@ interface Result {
   warnings: string[];
 }
 
+interface LocalAttemptDraft {
+  startedAt: number;
+  index: number;
+  answers: Record<string, Answer>;
+}
+
+const testCacheKey = (id: string) => `cosmos:test-cache:${id}`;
+const attemptDraftKey = (id: string) => `cosmos:test-draft:${id}`;
+
 const blankAnswer = (): Answer => ({ selectedOptionIds: [], textAnswer: "", imageUrl: null });
 const QUESTION_TYPE_LABELS: Record<string, string> = {
   mcq_single: "Single choice",
@@ -76,6 +85,7 @@ export default function StartTest({ testId }: { testId: string }) {
   const [confirmSubmit, setConfirmSubmit] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [result, setResult] = useState<Result | null>(null);
+  const [draftStatus, setDraftStatus] = useState("Saved on this device");
   const submitLock = useRef(false);
 
   useEffect(() => {
@@ -100,12 +110,43 @@ export default function StartTest({ testId }: { testId: string }) {
         if (!Array.isArray(loadedTest.questions) || loadedTest.questions.length === 0) {
           throw new Error("This test has no questions.");
         }
+        try { localStorage.setItem(testCacheKey(testId), JSON.stringify(loadedTest)); } catch { /* Private browsing may disable local storage. */ }
+        const blankAnswers = Object.fromEntries(loadedTest.questions.map((question) => [question.id, blankAnswer()]));
+        let savedDraft: LocalAttemptDraft | null = null;
+        try {
+          const rawDraft = localStorage.getItem(attemptDraftKey(testId));
+          if (rawDraft) {
+            const candidate = JSON.parse(rawDraft) as Partial<LocalAttemptDraft>;
+            if (typeof candidate.startedAt === "number" && candidate.startedAt > 0 && candidate.answers && typeof candidate.answers === "object") savedDraft = candidate as LocalAttemptDraft;
+          }
+        } catch { /* Ignore invalid or inaccessible local drafts. */ }
         if (active) {
           setTest(loadedTest);
-          setAnswers(Object.fromEntries(loadedTest.questions.map((question) => [question.id, blankAnswer()])));
+          setAnswers({ ...blankAnswers, ...(savedDraft?.answers ?? {}) });
+          if (savedDraft) {
+            setStartedAt(savedDraft.startedAt);
+            setIndex(Math.min(Math.max(savedDraft.index ?? 0, 0), loadedTest.questions.length - 1));
+            setStarted(true);
+            setDraftStatus("Draft restored from this device");
+          }
         }
       } catch (loadError) {
-        if (active) setError(loadError instanceof Error ? loadError.message : "Could not load this test.");
+        let cachedTest: Test | null = null;
+        let cachedDraft: LocalAttemptDraft | null = null;
+        try {
+          const rawTest = localStorage.getItem(testCacheKey(testId));
+          if (rawTest) cachedTest = JSON.parse(rawTest) as Test;
+          const rawDraft = localStorage.getItem(attemptDraftKey(testId));
+          if (rawDraft) cachedDraft = JSON.parse(rawDraft) as LocalAttemptDraft;
+        } catch { /* Keep the server error if there is no usable offline copy. */ }
+        if (active && cachedTest?.id === testId && Array.isArray(cachedTest.questions) && cachedTest.questions.length) {
+          const blankAnswers = Object.fromEntries(cachedTest.questions.map((question) => [question.id, blankAnswer()]));
+          setTest(cachedTest);
+          setAnswers({ ...blankAnswers, ...(cachedDraft?.answers ?? {}) });
+          if (cachedDraft?.startedAt) { setStartedAt(cachedDraft.startedAt); setIndex(Math.min(Math.max(cachedDraft.index ?? 0, 0), cachedTest.questions.length - 1)); setStarted(true); }
+          setDraftStatus("Offline copy restored · answers save on this device");
+          setError("");
+        } else if (active) setError(loadError instanceof Error ? loadError.message : "Could not load this test.");
       } finally {
         if (active) setLoading(false);
       }
@@ -115,6 +156,25 @@ export default function StartTest({ testId }: { testId: string }) {
       active = false;
     };
   }, [testId]);
+
+  useEffect(() => {
+    if (!test || !started || !startedAt || result) return;
+    setDraftStatus("Saving…");
+    const timer = window.setTimeout(() => {
+      try {
+        localStorage.setItem(attemptDraftKey(test.id), JSON.stringify({ startedAt, index, answers } satisfies LocalAttemptDraft));
+        setDraftStatus(navigator.onLine ? "Saved on this device" : "Offline · saved on this device");
+      } catch { setDraftStatus("Could not save locally"); }
+    }, 250);
+    return () => window.clearTimeout(timer);
+  }, [answers, index, result, started, startedAt, test]);
+
+  useEffect(() => {
+    const updateOnlineStatus = () => setDraftStatus(navigator.onLine ? "Saved on this device" : "Offline · saved on this device");
+    window.addEventListener("online", updateOnlineStatus);
+    window.addEventListener("offline", updateOnlineStatus);
+    return () => { window.removeEventListener("online", updateOnlineStatus); window.removeEventListener("offline", updateOnlineStatus); };
+  }, []);
 
   useEffect(() => {
     if (!startedAt || !test?.duration || result) return;
@@ -150,6 +210,7 @@ export default function StartTest({ testId }: { testId: string }) {
       });
       if (!response.ok) throw new Error(await errorMessage(response));
       setResult((await response.json()) as Result);
+      try { localStorage.removeItem(attemptDraftKey(test.id)); } catch { /* Submission is already saved remotely. */ }
       setStarted(false);
       setConfirmSubmit(false);
     } catch (submitError) {
@@ -314,7 +375,7 @@ export default function StartTest({ testId }: { testId: string }) {
     <main className="min-h-screen bg-slate-50 px-4 py-8 text-slate-900 dark:bg-slate-950 dark:text-slate-100 sm:px-6">
       <div className="mx-auto max-w-5xl">
         <header className="mb-6 flex flex-wrap items-center justify-between gap-4">
-          <div><p className="text-sm text-slate-600 dark:text-slate-400">{test.name} · Attempt {test.attempt}</p><h1 className="mt-1 text-xl font-bold sm:text-2xl">Question {question.sno} of {test.questions.length}</h1></div>
+          <div><p className="text-sm text-slate-600 dark:text-slate-400">{test.name} · Attempt {test.attempt}</p><h1 className="mt-1 text-xl font-bold sm:text-2xl">Question {question.sno} of {test.questions.length}</h1><p className="mt-1 text-xs text-slate-500" role="status">{draftStatus}</p></div>
           {remaining !== null && <p aria-live="polite" className={`rounded-xl px-4 py-2 font-mono text-lg font-bold ${remaining < 60 ? "bg-red-100 text-red-700 dark:bg-red-950 dark:text-red-300" : "bg-white text-slate-800 dark:bg-slate-900 dark:text-slate-200"}`}>{timeLabel(remaining)}</p>}
         </header>
         <div className="mb-5 h-2 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800"><div className="h-full rounded-full bg-indigo-600 transition-all" style={{ width: `${((index + 1) / test.questions.length) * 100}%` }} /></div>

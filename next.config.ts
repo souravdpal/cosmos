@@ -4,6 +4,17 @@ const allowedDevelopmentOrigins = (process.env.NEXT_ALLOWED_DEV_ORIGINS ?? "")
   .split(",")
   .map((origin) => origin.trim())
   .filter(Boolean);
+const productionOrigins = [
+  process.env.APP_URL,
+  process.env.NEXT_PUBLIC_APP_URL,
+  process.env.VERCEL_URL,
+  process.env.VERCEL_PROJECT_PRODUCTION_URL,
+].flatMap((value) => {
+  if (!value) return [];
+  try { return [new URL(value.includes("://") ? value : `https://${value}`).host]; }
+  catch { return []; }
+});
+const allowedActionOrigins = [...new Set([...allowedDevelopmentOrigins, ...productionOrigins])];
 
 const nextConfig: NextConfig = {
   devIndicators: false,
@@ -12,7 +23,7 @@ const nextConfig: NextConfig = {
   experimental: {
     agentFeedback: true,
     serverActions: {
-      allowedOrigins: allowedDevelopmentOrigins,
+      allowedOrigins: allowedActionOrigins,
     },
   },
   cacheComponents: true,

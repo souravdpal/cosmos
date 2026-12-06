@@ -110,6 +110,23 @@ export async function GET(
   });
 }
 
+export async function DELETE(
+  _request: Request,
+  { params }: { params: Promise<{ id: string }> },
+) {
+  const user = await getCurrentTestUser();
+  if (!user) return fail(401, "Sign in to delete this test.");
+  const { id } = await params;
+  const test = await prisma.test.findUnique({
+    where: { id },
+    select: { id: true, creator_id: true },
+  });
+  if (!test) return fail(404, "Test not found.");
+  if (test.creator_id !== user.id) return fail(403, "Only the test creator can delete it.");
+  await prisma.test.delete({ where: { id } });
+  return NextResponse.json({ ok: true });
+}
+
 export async function POST(
   request: Request,
   { params }: { params: Promise<{ id: string }> },

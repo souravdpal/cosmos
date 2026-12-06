@@ -43,13 +43,14 @@ export async function GET(request: Request) {
   const rows = await SocialPost.find(query).sort({ _id: -1 }).limit(PAGE_SIZE + 1).lean();
   const page = rows.slice(0, PAGE_SIZE);
   const authorIds = [...new Set(page.flatMap((post) => [String(post.authorId), ...post.comments.slice(-8).flatMap((comment: { authorId: unknown; parentCommentId?: unknown }) => [String(comment.authorId), ...(comment.parentCommentId ? [String(post.comments.find((item: { _id: unknown }) => String(item._id) === String(comment.parentCommentId))?.authorId ?? "")] : [])])]))];
-  const authors = await User.find({ _id: { $in: authorIds } }, { _id: 1, name: 1, username: 1 }).lean();
+  const authors = await User.find({ _id: { $in: authorIds } }, { _id: 1, name: 1, username: 1, profileImageUrl: 1 }).lean();
   const byId = new Map(authors.map((author) => [String(author._id), author]));
   return NextResponse.json({ posts: page.map((post) => ({
     id: String(post._id), text: post.text, imageUrl: post.imageUrl, aiSummary: post.aiSummary ?? "", createdAt: post.createdAt.toISOString(),
     likes: post.likes.length, likedByMe: post.likes.some((id: unknown) => String(id) === current.id), commentCount: post.comments.length,
-    comments: post.comments.slice(-8).map((comment: { _id: unknown; text: string; createdAt: Date; authorId: unknown; parentCommentId?: unknown }) => ({ id: String(comment._id), text: comment.text, createdAt: comment.createdAt.toISOString(), author: byId.get(String(comment.authorId))?.username ?? "learner", replyTo: comment.parentCommentId ? byId.get(String(post.comments.find((item: { _id: unknown }) => String(item._id) === String(comment.parentCommentId))?.authorId))?.username ?? null : null })),
-    author: { name: byId.get(String(post.authorId))?.name ?? "Learner", username: byId.get(String(post.authorId))?.username ?? "learner" },
+    comments: post.comments.slice(-8).map((comment: { _id: unknown; text: string; createdAt: Date; authorId: unknown; parentCommentId?: unknown }) => ({ id: String(comment._id), text: comment.text, createdAt: comment.createdAt.toISOString(), author: byId.get(String(comment.authorId))?.username ?? "learner", isMine: String(comment.authorId) === current.id, replyTo: comment.parentCommentId ? byId.get(String(post.comments.find((item: { _id: unknown }) => String(item._id) === String(comment.parentCommentId))?.authorId))?.username ?? null : null })),
+    isMine: String(post.authorId) === current.id,
+    author: { name: byId.get(String(post.authorId))?.name ?? "Learner", username: byId.get(String(post.authorId))?.username ?? "learner", profileImageUrl: byId.get(String(post.authorId))?.profileImageUrl ?? null },
   })), nextCursor: rows.length > PAGE_SIZE ? String(page.at(-1)?._id ?? "") : null, hasMore: rows.length > PAGE_SIZE });
 }
 
@@ -77,8 +78,8 @@ export async function POST(request: Request) {
     } catch { /* The post is still available if optional AI summaries are offline. */ }
     await connectDB();
     const post = await SocialPost.create({ authorId: current.id, text, imageUrl, aiSummary });
-    const author = await User.findById(current.id, { name: 1, username: 1 }).lean();
-    return NextResponse.json({ post: { id: String(post._id), text: post.text, imageUrl, aiSummary, createdAt: post.createdAt.toISOString(), likes: 0, likedByMe: false, commentCount: 0, comments: [], author: { name: author?.name ?? "Learner", username: author?.username ?? current.username } } }, { status: 201 });
+    const author = await User.findById(current.id, { name: 1, username: 1, profileImageUrl: 1 }).lean();
+    return NextResponse.json({ post: { id: String(post._id), text: post.text, imageUrl, aiSummary, createdAt: post.createdAt.toISOString(), likes: 0, likedByMe: false, isMine: true, commentCount: 0, comments: [], author: { name: author?.name ?? "Learner", username: author?.username ?? current.username, profileImageUrl: author?.profileImageUrl ?? null } } }, { status: 201 });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Could not publish this post.";
     const status = /blocked|does not appear/i.test(message) ? 422 : /not configured/i.test(message) ? 503 : 502;

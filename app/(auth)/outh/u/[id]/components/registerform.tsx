@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { checkUsername, registerUser, sendOtp } from "@/actions/outh";
+import { checkUsername, registerUser } from "@/actions/outh";
 import { filterUsernameInput, USERNAME_MIN, validateUsername } from "@/lib/Username";
 import { safeReturnTo } from "@/lib/auth/return-to";
 
@@ -56,13 +56,6 @@ export default function RegisterForm({ onSwitchToLogin }: { onSwitchToLogin: () 
         // The server is the final judge, e.g. someone grabbed the name a second ago
         if (res.field === "username") setUState({ status: "bad", message: res.error ?? "Username unavailable" });
         else setError(res.error ?? "Registration failed");
-        return;
-      }
-
-      // Send the code once, here, before leaving the page
-      const otp = await sendOtp(formData.email, "vemail");
-      if (!otp.ok) {
-        setError(otp.message ?? "Could not send code");
         return;
       }
 

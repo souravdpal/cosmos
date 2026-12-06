@@ -7,9 +7,9 @@ export async function GET() {
   const current = await getCurrentTestUser();
   if (!current) return NextResponse.json({ message: "Sign in to manage your study profile." }, { status: 401 });
   await connectDB();
-  const user = await User.findById(current.id).select({ name: 1, username: 1, bio: 1, discoverable: 1 }).lean();
+  const user = await User.findById(current.id).select({ name: 1, username: 1, bio: 1, discoverable: 1, profileImageUrl: 1 }).lean();
   if (!user) return NextResponse.json({ message: "Account not found." }, { status: 404 });
-  return NextResponse.json({ name: user.name, username: user.username, bio: user.bio ?? "", discoverable: user.discoverable === true });
+  return NextResponse.json({ name: user.name, username: user.username, bio: user.bio ?? "", discoverable: user.discoverable === true, profileImageUrl: user.profileImageUrl ?? "" });
 }
 
 export async function PATCH(request: Request) {

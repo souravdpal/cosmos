@@ -39,6 +39,17 @@ function OtpForm() {
     if (!email || firstSendDone.current) return;
     firstSendDone.current = true; // stops the dev-mode double send (React Strict Mode)
 
+    const storageKey = `cosmos:otp-auto-send:${email.trim().toLowerCase()}`;
+    let sentAt = 0;
+    try { sentAt = Number(sessionStorage.getItem(storageKey) ?? 0); } catch { /* Storage may be disabled. */ }
+    const wait = Math.max(0, COOLDOWN - Math.floor((Date.now() - sentAt) / 1000));
+    if (sentAt && wait > 0) {
+      setCooldown(wait);
+      setInfo("A verification code was just sent. Check your inbox.");
+      return;
+    }
+    try { sessionStorage.setItem(storageKey, String(Date.now())); } catch { /* The component ref still de-duplicates this mount. */ }
+
     (async () => {
       try {
         const res: ActionRes = await sendOtp(email, PURPOSE);
@@ -46,10 +57,12 @@ function OtpForm() {
           setCooldown(COOLDOWN);
           setInfo("Code sent. Check your inbox.");
         } else {
+          try { sessionStorage.removeItem(storageKey); } catch { /* Storage may be disabled. */ }
           if (res.status === 429) setLocked(true);
           setError(res.message ?? "Could not send code");
         }
       } catch {
+        sessionStorage.removeItem(storageKey);
         setError("Network error. Please try again.");
       }
     })();
@@ -117,6 +130,7 @@ function OtpForm() {
       const res: ActionRes = await sendOtp(email, PURPOSE);
 
       if (res.ok) {
+        try { sessionStorage.setItem(`cosmos:otp-auto-send:${email.trim().toLowerCase()}`, String(Date.now())); } catch { /* Storage may be disabled. */ }
         setCooldown(COOLDOWN);
         setInfo("New code sent.");
         resetInputs();
