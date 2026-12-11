@@ -81,6 +81,7 @@ export default function StartTest({ testId }: { testId: string }) {
   const [startedAt, setStartedAt] = useState<number | null>(null);
   const [remaining, setRemaining] = useState<number | null>(null);
   const [uploading, setUploading] = useState(false);
+  const uploadInProgress = useRef(false);
   const [uploadError, setUploadError] = useState("");
   const [confirmSubmit, setConfirmSubmit] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -192,6 +193,10 @@ export default function StartTest({ testId }: { testId: string }) {
 
   const submitTest = useCallback(async () => {
     if (!test || result || submitLock.current) return;
+    if (uploadInProgress.current) {
+      setError("Please wait for the answer image to finish uploading before submitting.");
+      return;
+    }
     submitLock.current = true;
     setSubmitting(true);
     setError("");
@@ -219,7 +224,7 @@ export default function StartTest({ testId }: { testId: string }) {
       submitLock.current = false;
       setSubmitting(false);
     }
-  }, [answers, result, startedAt, test]);
+  }, [answers, result, startedAt, test, uploading]);
 
   useEffect(() => {
     if (started && remaining === 0 && !result) void submitTest();
@@ -236,6 +241,7 @@ export default function StartTest({ testId }: { testId: string }) {
       setUploadError("Image must be 8 MB or smaller.");
       return;
     }
+    uploadInProgress.current = true;
     setUploading(true);
     try {
       const formData = new FormData();
@@ -255,6 +261,7 @@ export default function StartTest({ testId }: { testId: string }) {
     } catch (failure) {
       setUploadError(failure instanceof Error ? failure.message : "Image upload failed.");
     } finally {
+      uploadInProgress.current = false;
       setUploading(false);
     }
   };
@@ -386,7 +393,7 @@ export default function StartTest({ testId }: { testId: string }) {
             {(question.type === "mcq_single" || question.type === "true_false") && <fieldset className="mt-7 space-y-3"><legend className="sr-only">Choose one answer</legend>{question.options.map((option) => <label key={option.id} className="flex cursor-pointer items-start gap-3 rounded-xl border border-slate-200 p-4 hover:border-indigo-300 has-[:checked]:border-indigo-500 has-[:checked]:bg-indigo-50 dark:border-slate-700 dark:has-[:checked]:bg-indigo-950/50"><input type="radio" name={`answer-${question.id}`} checked={answer.selectedOptionIds.includes(option.id)} onChange={() => updateAnswer(question.id, { selectedOptionIds: [option.id] })} className="mt-1 accent-indigo-600" /><MathContent text={option.text} className="flex-1" /></label>)}</fieldset>}
             {question.type === "mcq_multiple" && <fieldset className="mt-7 space-y-3"><legend className="mb-3 text-sm text-slate-600 dark:text-slate-400">Select all that apply.</legend>{question.options.map((option) => { const checked = answer.selectedOptionIds.includes(option.id); return <label key={option.id} className="flex cursor-pointer items-start gap-3 rounded-xl border border-slate-200 p-4 hover:border-indigo-300 has-[:checked]:border-indigo-500 has-[:checked]:bg-indigo-50 dark:border-slate-700 dark:has-[:checked]:bg-indigo-950/50"><input type="checkbox" checked={checked} onChange={() => updateAnswer(question.id, { selectedOptionIds: checked ? answer.selectedOptionIds.filter((id) => id !== option.id) : [...answer.selectedOptionIds, option.id] })} className="mt-1 accent-indigo-600" /><MathContent text={option.text} className="flex-1" /></label>; })}</fieldset>}
             {(question.type === "short_answer" || question.type === "long_answer") && <label className="mt-7 block"><span className="mb-2 block text-sm font-medium text-slate-700 dark:text-slate-300">Your answer</span><textarea value={answer.textAnswer} onChange={(event) => updateAnswer(question.id, { textAnswer: event.target.value })} rows={question.type === "long_answer" ? 9 : 4} maxLength={12000} className="w-full resize-y rounded-xl border border-slate-300 bg-white p-4 text-slate-900 outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100" placeholder="Type your answer here…" /></label>}
-            {question.requiresImage && <div className="mt-6 rounded-2xl border border-dashed border-slate-300 p-5 dark:border-slate-700"><label className="block text-sm font-medium">Upload your answer image<input type="file" accept="image/jpeg,image/png,image/webp" disabled={uploading || submitting} onChange={(event) => void uploadImage(question.id, event.target.files?.[0])} className="mt-3 block w-full text-sm file:mr-4 file:rounded-lg file:border-0 file:bg-indigo-50 file:px-4 file:py-2 file:font-semibold file:text-indigo-700 dark:file:bg-indigo-950 dark:file:text-indigo-300" /></label><p className="mt-2 text-xs text-slate-500">JPEG, PNG, or WebP. Maximum 8 MB.</p>{uploading && <p className="mt-3 text-sm text-indigo-600" role="status">Uploading image…</p>}{answer.imageUrl && <div className="mt-4"><img src={answer.imageUrl} alt="Uploaded answer preview" className="max-h-72 rounded-xl border border-slate-200 object-contain dark:border-slate-700" /><button type="button" onClick={() => updateAnswer(question.id, { imageUrl: null })} className="mt-2 text-sm font-medium text-red-600 hover:underline dark:text-red-400">Remove image</button></div>}</div>}
+            {question.requiresImage && <div className="mt-6 rounded-2xl border border-dashed border-slate-300 p-5 dark:border-slate-700"><label className="block text-sm font-medium">Upload your answer image<input type="file" accept="image/jpeg,image/png,image/webp" disabled={uploading || submitting} onChange={(event) => { const file = event.currentTarget.files?.[0]; event.currentTarget.value = ""; void uploadImage(question.id, file); }} className="mt-3 block w-full text-sm file:mr-4 file:rounded-lg file:border-0 file:bg-indigo-50 file:px-4 file:py-2 file:font-semibold file:text-indigo-700 dark:file:bg-indigo-950 dark:file:text-indigo-300" /></label><p className="mt-2 text-xs text-slate-500">JPEG, PNG, or WebP. Maximum 8 MB. Upload completes before you can submit.</p>{uploading && <p className="mt-3 text-sm text-indigo-600" role="status">Uploading image…</p>}{answer.imageUrl && <div className="mt-4"><img src={answer.imageUrl} alt="Uploaded answer preview" className="max-h-72 rounded-xl border border-slate-200 object-contain dark:border-slate-700" /><button type="button" onClick={() => updateAnswer(question.id, { imageUrl: null })} className="mt-2 text-sm font-medium text-red-600 hover:underline dark:text-red-400">Remove image</button></div>}</div>}
             {uploadError && <p className="mt-4 text-sm text-red-600 dark:text-red-400" role="alert">{uploadError}</p>}
             {error && <p className="mt-4 text-sm text-red-600 dark:text-red-400" role="alert">{error}</p>}
             <div className="mt-8 flex flex-wrap justify-between gap-3">

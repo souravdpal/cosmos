@@ -63,7 +63,7 @@ export default function StudentChatbot({ testId }: { testId?: string } = {}) {
         <div className="flex min-w-0 items-center gap-3">
           <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-indigo-100 text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300"><Sparkles size={20} aria-hidden="true" /></span>
           <div className="min-w-0">
-            <p className="text-[11px] font-bold uppercase tracking-[.18em] text-indigo-600 dark:text-indigo-300">Cosmos AI</p>
+            <p className="text-[11px] font-bold uppercase tracking-[.18em] text-indigo-600 dark:text-indigo-300">Hina AI</p>
             <h2 className="mt-0.5 truncate text-base font-bold sm:text-lg">Your learning coach</h2>
             <p className="hidden text-xs text-slate-500 dark:text-slate-400 sm:block">{testId ? "Grounded only in this test’s results" : "Grounded in your results and feedback"}</p>
           </div>

@@ -17,10 +17,11 @@ Not sure of the format? Use the guide below — you can copy an example or fill 
 interface JsonImportProps {
   accent: string;
   busy: boolean;
+  imageEnabled: boolean;
   onSubmit: (clean: TestData) => void;
 }
 
-export default function JsonImport({ accent, onSubmit, busy }: JsonImportProps) {
+export default function JsonImport({ accent, onSubmit, busy, imageEnabled }: JsonImportProps) {
   const [text, setText] = useState("");
   const [errors, setErrors] = useState<string[]>([]);
   const [preview, setPreview] = useState<TestData | null>(null);
@@ -32,7 +33,20 @@ export default function JsonImport({ accent, onSubmit, busy }: JsonImportProps) 
 
   const check = () => {
     try {
-      const res = validateTest(safeParse(text));
+      const parsed = safeParse(text);
+      const raw = Array.isArray(parsed)
+        ? { questions: parsed, imageSubmission: { enabled: imageEnabled } }
+        : typeof parsed === "object" && parsed !== null
+          ? {
+              ...parsed,
+              imageSubmission: {
+                enabled:
+                  imageEnabled ||
+                  ("imageSubmission" in parsed && typeof parsed.imageSubmission === "object" && parsed.imageSubmission !== null && "enabled" in parsed.imageSubmission && parsed.imageSubmission.enabled === true),
+              },
+            }
+          : parsed;
+      const res = validateTest(raw);
       setErrors(res.errors);
       setPreview(res.ok ? res.data : null);
     } catch (e) {

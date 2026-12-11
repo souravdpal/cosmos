@@ -277,9 +277,9 @@ function QuestionMaker() {
               onChange={(e) => setImageEnabled(e.target.checked)}
             />
             <span>
-              <strong style={{ display: "block", fontSize: 14 }}>Require an image submission</strong>
+                <strong style={{ display: "block", fontSize: 14 }}>Allow image uploads on selected questions</strong>
               <span style={{ color: "var(--qm-muted)", fontSize: 13 }}>
-                Students must upload an image with their answers.
+                Turn this on to choose which questions require an uploaded image.
               </span>
             </span>
           </label>
@@ -358,7 +358,7 @@ function QuestionMaker() {
         )}
         {tabs.includes("json") && (
           <div style={show("json")}>
-            <JsonImport accent={theme.accent} busy={busy} onSubmit={submitJson} />
+            <JsonImport accent={theme.accent} busy={busy} imageEnabled={imageEnabled} onSubmit={submitJson} />
           </div>
         )}
         {tabs.includes("ai") && (

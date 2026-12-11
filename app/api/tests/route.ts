@@ -8,17 +8,22 @@ import { connectDB } from "@/lib/config/mongodb";
 import StudyGroup from "@/lib/db/models/StudyGroup";
 import { getCurrentTestUser } from "@/lib/tests/access";
 
-const AI_TEST_SYSTEM_PROMPT = `Create a test from the user's request. Return only one valid JSON object, with no markdown or surrounding text, matching this shape:
+const AI_TEST_SYSTEM_PROMPT = `You are Hina, the test authoring assistant in Cosmos. Create a test from the user's request. Return only one valid JSON object, with no markdown or surrounding text, matching this shape:
 {
   "title": "Test title",
-  "description": "Optional description",
+  "description": "Description of the learning goals",
+  "examLevel": "Grade 10",
   "durationMinutes": 30,
+  "expiresAt": null,
+  "imageSubmission": { "enabled": false },
+  "access": { "restricted": false, "usernames": [], "groupIds": [] },
   "questions": [
     {
       "type": "mcq_single",
       "text": "Question text",
       "points": 1,
       "explanation": "Optional explanation",
+      "requiresImage": false,
       "options": [
         { "text": "Option A", "isCorrect": true },
         { "text": "Option B", "isCorrect": false }
@@ -31,10 +36,11 @@ For mcq_single, include at least two options with exactly one isCorrect true.
 For mcq_multiple, include at least two options with one or more isCorrect true.
 For true_false, include correctAnswer as a boolean.
 For short_answer, include acceptedAnswers as a non-empty array of strings.
-For long_answer, include an optional rubric string.
-Every question needs text and points; points must be a whole number from 1 to 100.
+For long_answer, include an optional rubric string. Every question must include requiresImage as a boolean. Use true only when the learner must upload a photo/scan for that question; use false otherwise. Set imageSubmission.enabled to true if at least one question requires an image, and false otherwise. Never mark an image-required question while imageSubmission.enabled is false.
+Every question needs text, points, and requiresImage; points must be a whole number from 1 to 100. Include all test-level fields shown in the example. Use access.restricted=false, empty usernames and empty groupIds unless access was explicitly requested.
 Return between 1 and 50 questions. Use durationMinutes as a whole number from 1 to 1440, or null if no time limit is requested.
-For mathematical content, use valid LaTeX with \\( ... \\) for inline formulas and \\[ ... \\] for display equations in questions, options, explanations, and rubrics. Escape each backslash as \\\\ in the JSON string so the parsed value contains the intended LaTeX delimiters.`;
+Use the provided exam level if specified. Use expiresAt as null unless an expiry date is specified. Cosmos builder settings for exam level, expiry, access, and image uploads are authoritative and may override these generated fields.
+Keep title to 200 characters, description to 2000, examLevel to 80, question text to 2000, option text and accepted answers to 500, and explanations/rubrics to 2000. Use 2 to 10 options per multiple-choice question. Do not add image URLs or HTML. For mathematical content, use valid LaTeX with \\( ... \\) for inline formulas and \\[ ... \\] for display equations in questions, options, explanations, and rubrics. Escape each backslash as \\\\ in the JSON string so the parsed value contains the intended LaTeX delimiters.`;
 
 const fail = (status: number, message: string, errors?: string[]) =>
   NextResponse.json({ ok: false, message, errors }, { status });
@@ -82,7 +88,13 @@ export async function POST(request: NextRequest) {
       if (prompt.length < 10) return fail(400, "Please provide a more detailed test description.");
       if (prompt.length > 4000) return fail(413, "The test description is too long.");
 
-      const generated = await askGroqWithSystem(AI_TEST_SYSTEM_PROMPT, prompt);
+      const configuredPrompt = `${prompt}\n\nCosmos builder settings (apply these exactly):\n${JSON.stringify({
+        examLevel: aiPayload.examLevel ?? null,
+        expiresAt: aiPayload.expiresAt ?? null,
+        imageSubmission: aiPayload.imageSubmission ?? { enabled: false },
+        access: aiPayload.access ?? { restricted: false, usernames: [], groupIds: [] },
+      })}`;
+      const generated = await askGroqWithSystem(AI_TEST_SYSTEM_PROMPT, configuredPrompt);
       if (!generated.success || typeof generated.text !== "string" || !generated.text.trim()) {
         return fail(502, "The AI service is unavailable right now. Please try again.");
       }
@@ -104,7 +116,7 @@ export async function POST(request: NextRequest) {
       rawTest = {
         ...(parsed as Record<string, unknown>),
         examLevel: aiPayload.examLevel ?? null,
-        imageSubmission: aiPayload.imageSubmission ?? { enabled: false },
+        imageSubmission: aiPayload.imageSubmission ?? (parsed as Record<string, unknown>).imageSubmission ?? { enabled: false },
         access: aiPayload.access,
         expiresAt: aiPayload.expiresAt,
       };

@@ -2,6 +2,7 @@ import { groqChatCompletion } from "@/lib/config/groq";
 
 const NVIDIA_CHAT_COMPLETIONS_URL = "https://integrate.api.nvidia.com/v1/chat/completions";
 const NEMOTRON_VL_MODEL = "nvidia/nemotron-3.5-super-vl-120b-a12b";
+const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 export interface SubjectiveAnswerForGrading {
   questionId: string;
@@ -22,7 +23,10 @@ export async function extractAnswerTextFromImage(imageUrl: string) {
   const apiKey = process.env.NVIDIA_API_KEY;
   if (!apiKey) throw new Error("NVIDIA_API_KEY is not configured.");
 
-  const response = await fetch(NVIDIA_CHAT_COMPLETIONS_URL, {
+  let response: Response | undefined;
+  for (let attempt = 0; attempt < 5; attempt += 1) {
+    try {
+      response = await fetch(NVIDIA_CHAT_COMPLETIONS_URL, {
     method: "POST",
     headers: {
       Authorization: `Bearer ${apiKey}`,
@@ -49,8 +53,21 @@ export async function extractAnswerTextFromImage(imageUrl: string) {
       reasoning_effort: "none",
       stream: false,
     }),
-    signal: AbortSignal.timeout(30_000),
-  });
+      signal: AbortSignal.timeout(30_000),
+      });
+    } catch (error) {
+      if (attempt === 4) throw error;
+      await wait(1500 * (attempt + 1));
+      continue;
+    }
+    if (response.ok || (response.status !== 429 && response.status < 500)) break;
+    if (attempt < 4) {
+      const retryAfter = Number(response.headers.get("retry-after"));
+      const delay = Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter * 1000 : 1500 * (attempt + 1);
+      await wait(Math.min(20_000, Math.max(1000, delay)));
+    }
+  }
+  if (!response) throw new Error("Nemotron image request could not be started.");
   if (!response.ok) {
     throw new Error(`Nemotron 3.5 Super VL request failed (${response.status}).`);
   }

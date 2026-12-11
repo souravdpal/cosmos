@@ -191,8 +191,11 @@ export function normalizeQuestion(
     text,
     points: Number.isFinite(pts) && pts > 0 ? Math.min(pts, 100) : 1,
     explanation: cleanText(raw.explanation, LIM.expl),
-    requiresImage: imageEnabled ? raw.requiresImage === true : false,
+    requiresImage: raw.requiresImage === true,
   };
+  if (q.requiresImage && !imageEnabled) {
+    errors.push(`${label}: set imageSubmission.enabled to true before requiring an image upload`);
+  }
   if (Number.isFinite(pts) && pts > 0 && !Number.isInteger(pts)) {
     errors.push(`${label}: points must be a whole number`);
   }

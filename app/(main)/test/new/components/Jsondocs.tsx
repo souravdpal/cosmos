@@ -63,9 +63,11 @@ const FULL_EXAMPLE = `{
   "imageSubmission": { "enabled": false },
   "access": { "restricted": false, "usernames": [] },
   "questions": [
-${[TYPE_EXAMPLES.mcq_single, TYPE_EXAMPLES.mcq_multiple, TYPE_EXAMPLES.true_false, TYPE_EXAMPLES.short_answer, TYPE_EXAMPLES.long_answer]
-  .map((q) => q.split("\n").map((l) => "    " + l).join("\n"))
-  .join(",\n")}
+    { "type": "mcq_single", "text": "Which organelle produces most ATP?", "points": 2, "explanation": "Cellular respiration occurs here.", "requiresImage": false, "options": [{ "text": "Nucleus", "isCorrect": false }, { "text": "Mitochondria", "isCorrect": true }] },
+    { "type": "mcq_multiple", "text": "Select all prime numbers.", "points": 2, "explanation": "A prime has exactly two factors.", "requiresImage": false, "options": [{ "text": "2", "isCorrect": true }, { "text": "4", "isCorrect": false }, { "text": "5", "isCorrect": true }] },
+    { "type": "true_false", "text": "DNA is double stranded.", "points": 1, "explanation": "Most cellular DNA forms a double helix.", "requiresImage": false, "correctAnswer": true },
+    { "type": "short_answer", "text": "What process do plants use to make food?", "points": 1, "explanation": "This process uses light energy.", "requiresImage": false, "acceptedAnswers": ["photosynthesis"] },
+    { "type": "long_answer", "text": "Explain how vaccines train the immune system.", "points": 10, "explanation": "Mention immune memory.", "requiresImage": false, "rubric": "Mentions antigens, memory cells, and a faster secondary response." }
   ]
 }`;
 
@@ -81,31 +83,68 @@ const EXPIRY_EXAMPLE = `"expiresAt": "2026-12-31T23:59:00Z"   // UTC
 
 const IMAGE_EXAMPLE = `{
   "title": "Art Class Test",
+  "description": "Submit a photo of the completed drawing.",
+  "examLevel": "Grade 8",
+  "durationMinutes": 30,
+  "expiresAt": null,
   "imageSubmission": { "enabled": true },
+  "access": { "restricted": false, "usernames": [] },
   "questions": [
     {
       "type": "long_answer",
-      "text": "Sketch a still life and upload a photo of it.",
-      "requiresImage": true
+      "text": "Draw a still life and upload a clear photo of your work.",
+      "points": 10,
+      "explanation": "Submit one image showing the complete drawing.",
+      "requiresImage": true,
+      "rubric": "Composition, proportion, shading, and use of the requested objects."
+    },
+    {
+      "type": "short_answer",
+      "text": "Name one shading technique used.",
+      "points": 1,
+      "explanation": "Answers may vary.",
+      "requiresImage": false,
+      "acceptedAnswers": ["hatching", "cross-hatching", "blending"]
     }
   ]
 }`;
 
-const AI_PROMPT_HELP = `Convert my questions into JSON that follows this exact format. Reply with JSON only.
-Allowed "type" values: ${QUESTION_TYPES.join(", ")}.
-- mcq_single: options[{text,isCorrect}], exactly ONE isCorrect:true
-- mcq_multiple: options[{text,isCorrect}], at least one isCorrect:true
-- true_false: correctAnswer true/false
-- short_answer: acceptedAnswers ["..."]
-- long_answer: optional rubric
-Every question also has: text, optional points, optional explanation.
-Test-level "expiresAt" is optional: an ISO 8601 date-time in the future, or null for no expiry.
-Optionally include "examLevel" (for example, Grade 10 or GCSE); it is used as context for provisional long-answer estimates.
+const AI_PROMPT_HELP = `# Instruction: Convert my source material into a Cosmos test JSON object
 
-Example:
+Return exactly one valid JSON object. Do not add Markdown fences, comments, prose, trailing commas, or fields outside this schema. Use double-quoted JSON keys and strings. Do not invent answer keys; derive them from the supplied source, and flag ambiguity by choosing a suitable question that is answerable from that source.
+
+## Test object fields
+- title (required string, max 200 characters)
+- description (string, optional, max 2000 characters)
+- examLevel (string up to 80 characters or null, optional; e.g. Grade 10 or GCSE)
+- durationMinutes (integer 1–1440, or null for no time limit)
+- expiresAt (future ISO 8601 date-time string, or null for no expiry)
+- imageSubmission (required object: {"enabled": boolean}); set true if any question requires an uploaded answer image, otherwise false
+- access (object: {"restricted": boolean, "usernames": string[], "groupIds": string[]}); use {"restricted":false,"usernames":[],"groupIds":[]} unless I specify students/groups. Usernames must be 3–32 letters, numbers, dot, underscore, or dash. Never invent a group ID.
+- questions (required array of 1–200 question objects)
+
+## Fields on every question
+- type (required; one of ${QUESTION_TYPES.join(", ")})
+- text (required string, max 2000 characters)
+- points (integer 1–100; default 1)
+- explanation (optional string, max 2000 characters)
+- requiresImage (required boolean in your output; true only when that question must include an uploaded image)
+
+Image rules: imageSubmission.enabled is a test-wide permission. Set it to true if and only if at least one question has requiresImage:true. Set requiresImage:true only on questions that need a photo/scan; set it false on every other question. A question marked true requires the test-wide setting to be true, or validation will reject the JSON. For image-based questions, write the prompt so students know what to photograph or upload. Never use this field to add an image to the question prompt itself.
+
+## Type-specific fields
+- mcq_single: options array of 2–10 {"text": string (max 500 characters), "isCorrect": boolean}; exactly one isCorrect must be true
+- mcq_multiple: options array of 2–10 {"text": string (max 500 characters), "isCorrect": boolean}; one or more isCorrect values must be true
+- true_false: correctAnswer must be the JSON boolean true or false
+- short_answer: acceptedAnswers array of 1–10 accepted strings, each max 500 characters
+- long_answer: rubric is an optional string describing marking criteria (max 2000 characters)
+
+Do not put options on non-MCQ questions. Keep each question self-contained and ensure every required field is present. Escape backslashes in LaTeX strings so the final JSON parses. Use plain JSON booleans and null, never quoted versions.
+
+## Complete valid example
 ${FULL_EXAMPLE}
 
-My questions:
+## My source material and requested test settings
 `;
 
 /** Builds N blank-but-valid questions of one type to fill in. */
@@ -148,19 +187,34 @@ const preStyle: CSSProperties = {
 const cell: CSSProperties = { padding: "6px 8px", borderBottom: "1px solid var(--qm-border)", verticalAlign: "top", textAlign: "left" };
 
 function CopyButton({ text, accent, label = "Copy" }: { text: string; accent: string; label?: string }) {
-  const [done, setDone] = useState(false);
+  const [status, setStatus] = useState<"idle" | "copied" | "failed">("idle");
   const copy = async () => {
+    let copied = false;
     try {
-      await navigator.clipboard.writeText(text);
-      setDone(true);
-      setTimeout(() => setDone(false), 1500);
-    } catch {
-      /* clipboard blocked */
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(text);
+        copied = true;
+      }
+    } catch { /* Try the compatibility fallback below. */ }
+    if (!copied) {
+      const field = document.createElement("textarea");
+      field.value = text;
+      field.setAttribute("readonly", "");
+      field.style.position = "fixed";
+      field.style.opacity = "0";
+      field.style.pointerEvents = "none";
+      document.body.appendChild(field);
+      field.select();
+      field.setSelectionRange(0, field.value.length);
+      try { copied = document.execCommand("copy"); } catch { copied = false; }
+      field.remove();
     }
+    setStatus(copied ? "copied" : "failed");
+    window.setTimeout(() => setStatus("idle"), 2500);
   };
   return (
-    <button type="button" style={s.btn(accent, "outline")} onClick={copy}>
-      {done ? "Copied ✓" : label}
+    <button type="button" style={s.btn(accent, "outline")} onClick={() => void copy()} aria-live="polite">
+      {status === "copied" ? "Copied ✓" : status === "failed" ? "Copy failed" : label}
     </button>
   );
 }
@@ -285,7 +339,7 @@ export default function JsonDocs({ accent, onInsert }: JsonDocsProps) {
               ["description", "string", "no", "Up to 2000 characters."],
               ["durationMinutes", "number", "no", "1 to 1440. Leave out for no time limit."],
               ["expiresAt", "string (ISO date-time) | null", "no", "Must be in the future. Leave out or null for no expiry."],
-              ["imageSubmission", "{ enabled: boolean }", "no", "Default off. See Students, expiry & images."],
+              ["imageSubmission", "{ enabled: boolean }", "no", "Must be true if any question has requiresImage: true."],
               ["access", "{ restricted, usernames, groupIds? }", "no", "Default: anyone with the link. Select study groups in the builder to share with a class."],
               ["questions", "array", "yes", "1 to 200 questions."],
             ]}
@@ -298,7 +352,7 @@ export default function JsonDocs({ accent, onInsert }: JsonDocsProps) {
               ["text", "string", "yes", "Up to 2000 characters. “question” also works."],
               ["points", "number", "no", "1 to 100. Default 1."],
               ["explanation", "string", "no", "Shown after answering. Up to 2000 characters."],
-              ["requiresImage", "boolean", "no", "Only counts when imageSubmission.enabled is true."],
+              ["requiresImage", "boolean", "no", "Set true only for questions requiring an uploaded image; otherwise false. Requires imageSubmission.enabled: true."],
               ["id", "string", "no", "Created automatically if missing."],
             ]}
           />
@@ -343,8 +397,7 @@ export default function JsonDocs({ accent, onInsert }: JsonDocsProps) {
           <strong>Make students upload an image</strong>
           <CodeBlock code={IMAGE_EXAMPLE} accent={accent} />
           <p style={{ margin: "6px 0" }}>
-            Turn on <code>imageSubmission.enabled</code> for the test, then set <code>requiresImage: true</code> on each question that needs a photo.
-            The checkbox at the top of the page also switches image submission on.
+            Set <code>imageSubmission.enabled</code> to <code>true</code> to allow image uploads, then set <code>requiresImage: true</code> only on questions that need one. Set it to <code>false</code> on other questions. The page checkbox enables image uploads; each question checkbox controls whether that question requires an image.
           </p>
         </div>
       )}

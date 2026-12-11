@@ -84,6 +84,7 @@ export async function POST(
         Authorization: `Basic ${Buffer.from(`${privateKey}:`).toString("base64")}`,
       },
       body: imageKitForm,
+      signal: AbortSignal.timeout(30_000),
     });
   } catch (error) {
     console.error("ImageKit upload request failed", error);
